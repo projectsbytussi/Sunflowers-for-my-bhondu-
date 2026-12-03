@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sunflowes for my bhondu ☃️</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #020106;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+  <!-- Import Map for clean Three.js & Post-Processing ES Modules -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+    // =========================================================================
+    // 1. DETERMINISTIC PSEUDO-RANDOM & NOISE UTILITIES
+    // =========================================================================
+    function mulberry32(seed) {
+      return function () {
+        let t = (seed += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    const rand = mulberry32(20261203);
+
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+    }
+
+    function easeInOutSine(t) {
+      const x = Math.max(0, Math.min(1, t));
+      return -(Math.cos(Math.PI * x) - 1) / 2;
+    }
+
+    // =========================================================================
+    // 2. PROCEDURAL BOTANICAL TEXTURE GENERATORS (CANVAS 2D)
+    // =========================================================================
+
+    // Petal Diffuse & Emissive Vein Textures
+    function createPetalTextures() {
+      const w = 256, h = 512;
+      const diffCanvas = document.createElement('canvas');
+      diffCanvas.width = w;
+      diffCanvas.height = h;
+      const dCtx = diffCanvas.getContext('2d');
+
+      const emCanvas = document.createElement('canvas');
+      emCanvas.width = w;
+      emCanvas.height = h;
+      const eCtx = emCanvas.getContext('2d');
+
+      // Base golden-amber to bright yellow gradient along length (v = 0 base -> v = 1 tip)
+      const grad = dCtx.createLinearGradient(0, h, 0, 0);
+      grad.addColorStop(0.0, '#7a2500');
+      grad.addColorStop(0.14, '#c85000');
+      grad.addColorStop(0.38, '#f59e0b');
+      grad.addColorStop(0.72, '#ffd60a');
+      grad.addColorStop(1.0, '#fff078');
+      dCtx.fillStyle = grad;
+      dCtx.fillRect(0, 0, w, h);
+
+      // Subtle lateral shading toward edges
+      const sideGrad = dCtx.createLinearGradient(0, 0, w, 0);
+      sideGrad.addColorStop(0.0, 'rgba(130, 45, 0, 0.35)');
+      sideGrad.addColorStop(0.25, 'rgba(255, 220, 80, 0.05)');
+      sideGrad.addColorStop(0.5, 'rgba(255, 245, 140, 0.12)');
+      sideGrad.addColorStop(0.75, 'rgba(255, 220, 80, 0.05)');
+      sideGrad.addColorStop(1.0, 'rgba(130, 45, 0, 0.35)');
+      dCtx.fillStyle = sideGrad;
+      dCtx.fillRect(0, 0, w, h);
+
+      // Emissive canvas base
+      const emGrad = eCtx.createLinearGradient(0, h, 0, 0);
+      emGrad.addColorStop(0.0, '#3a1000');
+      emGrad.addColorStop(0.3, '#8f3b00');
+      emGrad.addColorStop(0.75, '#d48806');
+      emGrad.addColorStop(1.0, '#ffe066');
+      eCtx.fillStyle = emGrad;
+      eCtx.fillRect(0, 0, w, h);
+
+      // Longitudinal delicate veins & micro-striations
+      const veinCount = 26;
+      for (let i = 0; i <= veinCount; i++) {
+        const u = i / veinCount;
+        const xBase = u * w;
+        const distFromCenter = Math.abs(u - 0.5) * 2.0;
+
+        // Diffuse darker/richer groove
+        dCtx.beginPath();
+        dCtx.moveTo(xBase, h);
+        for (let step = 0; step <= 20; step++) {
+          const t = step / 20;
+          const taper = 1.0 - 0.65 * Math.pow(t, 1.5);
+          const x = w * 0.5 + (xBase - w * 0.5) * taper + Math.sin(t * 9 + i) * 1.2;
+          const y = h * (1 - t);
+          dCtx.lineTo(x, y);
+        }
+        dCtx.strokeStyle = distFromCenter < 0.12
+          ? 'rgba(145, 55, 0, 0.45)'
+          : 'rgba(180, 75, 0, 0.22)';
+        dCtx.lineWidth = distFromCenter < 0.12 ? 2.2 : 1.1;
+        dCtx.stroke();
+
+        // Bioluminescent glowing veins
+        eCtx.beginPath();
+        eCtx.moveTo(xBase, h);
+        for (let step = 0; step <= 20; step++) {
+          const t = step / 20;
+          const taper = 1.0 - 0.65 * Math.pow(t, 1.5);
+          const x = w * 0.5 + (xBase - w * 0.5) * taper + Math.sin(t * 9 + i) * 1.2;
+          const y = h * (1 - t);
+          eCtx.lineTo(x, y);
+        }
+        eCtx.strokeStyle = distFromCenter < 0.15
+          ? 'rgba(255, 225, 110, 0.85)'
+          : 'rgba(255, 190, 60, 0.45)';
+        eCtx.lineWidth = distFromCenter < 0.15 ? 2.0 : 0.9;
+        eCtx.stroke();
+      }
+
+      // Soft rim glow along petal edges
+      eCtx.strokeStyle = 'rgba(255, 235, 130, 0.65)';
+      eCtx.lineWidth = 5;
+      eCtx.strokeRect(2, 2, w - 4, h - 4);
+
+      const map = new THREE.CanvasTexture(diffCanvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.needsUpdate = true;
+
+      const emissiveMap = new THREE.CanvasTexture(emCanvas);
+      emissiveMap.colorSpace = THREE.SRGBColorSpace;
+      emissiveMap.needsUpdate = true;
+
+      return { map, emissiveMap };
+    }
+
+    // Leaf Diffuse & Glowing Vein Textures
+    function createLeafTextures() {
+      const w = 512, h = 512;
+      const dCanvas = document.createElement('canvas');
+      dCanvas.width = w;
+      dCanvas.height = h;
+      const dCtx = dCanvas.getContext('2d');
+
+      const eCanvas = document.createElement('canvas');
+      eCanvas.width = w;
+      eCanvas.height = h;
+      const eCtx = eCanvas.getContext('2d');
+
+      // Rich organic green gradient
+      const bg = dCtx.createLinearGradient(0, h, 0, 0);
+      bg.addColorStop(0.0, '#0d2e14');
+      bg.addColorStop(0.45, '#195424');
+      bg.addColorStop(0.85, '#277a32');
+      bg.addColorStop(1.0, '#3ca342');
+      dCtx.fillStyle = bg;
+      dCtx.fillRect(0, 0, w, h);
+
+      // Subtle mottled chlorophyll noise
+      for (let i = 0; i < 900; i++) {
+        const rx = rand() * w;
+        const ry = rand() * h;
+        const rr = 3 + rand() * 14;
+        dCtx.fillStyle = rand() > 0.5 ? 'rgba(56, 165, 68, 0.06)' : 'rgba(8, 28, 12, 0.08)';
+        dCtx.beginPath();
+        dCtx.arc(rx, ry, rr, 0, Math.PI * 2);
+        dCtx.fill();
+      }
+
+      // Emissive base
+      eCtx.fillStyle = '#031206';
+      eCtx.fillRect(0, 0, w, h);
+
+      // Central midrib vein
+      const drawVein = (ctx, x0, y0, x1, y1, cx, cy, width, color) => {
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.quadraticCurveTo(cx, cy, x1, y1);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      };
+
+      drawVein(dCtx, w * 0.5, h, w * 0.5, 10, w * 0.5, h * 0.5, 6, '#3ea844');
+      drawVein(eCtx, w * 0.5, h, w * 0.5, 10, w * 0.5, h * 0.5, 4.5, '#68ff7a');
+
+      // Branching lateral veins & sub-veins
+      const pairs = 9;
+      for (let i = 1; i <= pairs; i++) {
+        const t = i / (pairs + 0.8);
+        const startY = h * (1.0 - t * 0.88);
+        const span = Math.sin(t * Math.PI * 0.85) * (w * 0.44);
+        const endY = startY - h * (0.11 + (1 - t) * 0.06);
+
+        for (const dir of [-1, 1]) {
+          const endX = w * 0.5 + dir * span;
+          const ctrlX = w * 0.5 + dir * span * 0.55;
+          const ctrlY = startY - h * 0.02;
+
+          drawVein(dCtx, w * 0.5, startY, endX, endY, ctrlX, ctrlY, 3.0 * (1 - t * 0.45), '#36993d');
+          drawVein(eCtx, w * 0.5, startY, endX, endY, ctrlX, ctrlY, 2.2 * (1 - t * 0.45), '#4ef568');
+
+          // Tertiary sub-veins
+          for (let s = 1; s <= 3; s++) {
+            const st = s / 4;
+            const sx = w * 0.5 + dir * span * st;
+            const sy = startY - h * 0.07 * st;
+            const ex = sx + dir * span * 0.16;
+            const ey = sy - h * 0.06;
+            drawVein(eCtx, sx, sy, ex, ey, (sx + ex) * 0.5, sy - 4, 1.0, 'rgba(90, 255, 125, 0.65)');
+          }
+        }
+      }
+
+      // Soft bioluminescent edge highlight
+      const edgeGlow = eCtx.createRadialGradient(w * 0.5, h * 0.5, w * 0.25, w * 0.5, h * 0.5, w * 0.52);
+      edgeGlow.addColorStop(0, 'rgba(40, 200, 75, 0.0)');
+      edgeGlow.addColorStop(1, 'rgba(85, 255, 120, 0.35)');
+      eCtx.fillStyle = edgeGlow;
+      eCtx.fillRect(0, 0, w, h);
+
+      const map = new THREE.CanvasTexture(dCanvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const emissiveMap = new THREE.CanvasTexture(eCanvas);
+      emissiveMap.colorSpace = THREE.SRGBColorSpace;
+      return { map, emissiveMap };
+    }
+
+    // Stem Fibrous Bark/Ridges Bump & Diffuse Map
+    function createStemTextures() {
+      const w = 256, h = 512;
+      const dCanvas = document.createElement('canvas');
+      dCanvas.width = w;
+      dCanvas.height = h;
+      const dCtx = dCanvas.getContext('2d');
+
+      const bCanvas = document.createElement('canvas');
+      bCanvas.width = w;
+      bCanvas.height = h;
+      const bCtx = bCanvas.getContext('2d');
+
+      dCtx.fillStyle = '#17471e';
+      dCtx.fillRect(0, 0, w, h);
+      bCtx.fillStyle = '#808080';
+      bCtx.fillRect(0, 0, w, h);
+
+      // Longitudinal vascular ridges
+      for (let i = 0; i < 48; i++) {
+        const x = (i / 48) * w;
+        const ridgeW = 1.5 + rand() * 2.5;
+        dCtx.fillStyle = i % 2 === 0 ? 'rgba(42, 118, 48, 0.45)' : 'rgba(10, 32, 13, 0.5)';
+        dCtx.fillRect(x, 0, ridgeW, h);
+
+        bCtx.fillStyle = i % 2 === 0 ? 'rgba(225, 225, 225, 0.6)' : 'rgba(45, 45, 45, 0.6)';
+        bCtx.fillRect(x, 0, ridgeW, h);
+      }
+
+      // Fine organic speckles
+      for (let i = 0; i < 1200; i++) {
+        const x = rand() * w;
+        const y = rand() * h;
+        dCtx.fillStyle = rand() > 0.5 ? 'rgba(90, 210, 95, 0.14)' : 'rgba(6, 20, 8, 0.2)';
+        dCtx.fillRect(x, y, 1.5, 4 + rand() * 8);
+      }
+
+      const map = new THREE.CanvasTexture(dCanvas);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(2, 6);
+      map.colorSpace = THREE.SRGBColorSpace;
+
+      const bumpMap = new THREE.CanvasTexture(bCanvas);
+      bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+      bumpMap.repeat.set(2, 6);
+
+      return { map, bumpMap };
+    }
+
+    // Soft Glowing Particle Sprite
+    function createGlowSpriteTexture() {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const half = size / 2;
+
+      const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+      grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+      grad.addColorStop(0.22, 'rgba(255, 245, 195, 0.85)');
+      grad.addColorStop(0.55, 'rgba(255, 200, 90, 0.25)');
+      grad.addColorStop(1.0, 'rgba(255, 160, 40, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================================
+    // 3. SCENE, CAMERA, RENDERER & BLOOM COMPOSER SETUP
+    // =========================================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x030108);
+    scene.fog = new THREE.FogExp2(0x070312, 0.042);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      stencil: false
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.enablePan = false;
+    controls.minDistance = 4.2;
+    controls.maxDistance = 16.5;
+    controls.minPolarAngle = 0.25;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.target.set(0, 3.2, 0);
+
+    // Responsive camera positioning for portrait mobile vs wide desktop
+    function updateCameraFraming(initial = false) {
+      const aspect = window.innerWidth / window.innerHeight;
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+
+      if (initial) {
+        if (aspect < 0.85) {
+          // Portrait phone screen: pull back slightly so both flowers fit gracefully
+          camera.position.set(0.15, 3.65, 10.6);
+          controls.target.set(0, 3.15, 0);
+        } else {
+          // Landscape tablet / desktop
+          camera.position.set(0.25, 3.55, 8.3);
+          controls.target.set(0, 3.25, 0);
+        }
+        controls.update();
+      }
+    }
+    updateCameraFraming(true);
+
+    // Post-Processing Composer with carefully tuned UnrealBloomPass
+    const composer = new EffectComposer(renderer);
+    const renderPass = new RenderPass(scene, camera);
+    composer.addPass(renderPass);
+
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.85,  // strength: rich magical glow without washing out botanical veins
+      0.68,  // radius: soft atmospheric scattering
+      0.62   // threshold: keeps midtones crisp while glowing highlights bloom
+    );
+    composer.addPass(bloomPass);
+
+    // =========================================================================
+    // 4. CINEMATIC ATMOSPHERIC LIGHTING & ENVIRONMENT
+    // =========================================================================
+    // Deep violet-blue hemisphere ambient fill
+    const hemiLight = new THREE.HemisphereLight(0x4b2c82, 0x0b1610, 0.85);
+    scene.add(hemiLight);
+
+    // Soft purple/violet rim backlight to sculpt silhouettes
+    const purpleRimLight = new THREE.DirectionalLight(0x8b3dff, 1.55);
+    purpleRimLight.position.set(-4.5, 7.5, -6.0);
+    scene.add(purpleRimLight);
+
+    // Cool indigo-blue distant accent light
+    const blueBackLight = new THREE.DirectionalLight(0x1d63ff, 1.05);
+    blueBackLight.position.set(5.5, 5.0, -7.0);
+    scene.add(blueBackLight);
+
+    // Subtle top-front moonlight fill for leaf & petal relief
+    const keyLight = new THREE.DirectionalLight(0xc9d6ff, 0.65);
+    keyLight.position.set(2.2, 8.5, 5.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 22;
+    const d = 5.5;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    // Reflective Dark Magical Ground Plane
+    const groundGeo = new THREE.CircleGeometry(24, 64);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0x07060e,
+      roughness: 0.34,
+      metalness: 0.25
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Subtle mossy soil mounds & exposed anchored roots at base of both stems
+    const rootMat = new THREE.MeshStandardMaterial({
+      color: 0x102815,
+      roughness: 0.75,
+      metalness: 0.05
+    });
+
+    function createAnchoredBase(xPos, zPos, scale) {
+      const baseGroup = new THREE.Group();
+      baseGroup.position.set(xPos, 0, zPos);
+
+      const moundGeo = new THREE.SphereGeometry(0.52 * scale, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
+      moundGeo.scale(1.3, 0.35, 1.3);
+      const mound = new THREE.Mesh(moundGeo, rootMat);
+      mound.receiveShadow = true;
+      baseGroup.add(mound);
+
+      // 6 stationary surface roots gripping the soil
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2 + rand() * 0.4;
+        const len = (0.55 + rand() * 0.35) * scale;
+        const pts = [
+          new THREE.Vector3(Math.cos(angle) * 0.06, 0.14 * scale, Math.sin(angle) * 0.06),
+          new THREE.Vector3(Math.cos(angle) * len * 0.45, 0.07 * scale, Math.sin(angle) * len * 0.45),
+          new THREE.Vector3(Math.cos(angle + 0.15) * len, 0.01, Math.sin(angle + 0.15) * len)
+        ];
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const rGeo = new THREE.TubeGeometry(curve, 12, 0.042 * scale, 7, false);
+        // Taper root tip
+        const pos = rGeo.attributes.position;
+        for (let v = 0; v < pos.count; v++) {
+          const vy = pos.getY(v);
+          const factor = Math.max(0.2, Math.min(1.0, vy / (0.14 * scale)));
+          const cx = pos.getX(v);
+          const cz = pos.getZ(v);
+          pos.setX(v, cx * (0.65 + 0.35 * factor));
+          pos.setZ(v, cz * (0.65 + 0.35 * factor));
+        }
+        rGeo.computeVertexNormals();
+        const rootMesh = new THREE.Mesh(rGeo, rootMat);
+        baseGroup.add(rootMesh);
+      }
+      scene.add(baseGroup);
+    }
+
+    // Subtle Distant Blurred Botanical Silhouettes for Atmospheric Depth
+    const silhouetteGroup = new THREE.Group();
+    const silMat = new THREE.MeshBasicMaterial({
+      color: 0x0b071a,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide
+    });
+    for (let i = 0; i < 18; i++) {
+      const angle = (i / 18) * Math.PI * 2;
+      const dist = 10.5 + rand() * 6.5;
+      const h = 3.0 + rand() * 5.5;
+      const w = 0.25 + rand() * 0.45;
+      const bladeGeo = new THREE.PlaneGeometry(w, h, 2, 8);
+      const pos = bladeGeo.attributes.position;
+      for (let v = 0; v < pos.count; v++) {
+        const yNorm = (pos.getY(v) + h * 0.5) / h;
+        pos.setX(v, pos.getX(v) * (1.0 - yNorm * 0.85) + Math.sin(yNorm * 2.5) * 0.35);
+      }
+      bladeGeo.computeVertexNormals();
+      const blade = new THREE.Mesh(bladeGeo, silMat);
+      blade.position.set(Math.cos(angle) * dist, h * 0.45, Math.sin(angle) * dist - 2.0);
+      blade.rotation.y = -angle + Math.PI * 0.5;
+      silhouetteGroup.add(blade);
+    }
+    scene.add(silhouetteGroup);
+
+    // =========================================================================
+    // 5. PROCEDURAL SUNFLOWER GEOMETRY BUILDERS
+    // =========================================================================
+    const petalTex = createPetalTextures();
+    const leafTex = createLeafTextures();
+    const stemTex = createStemTextures();
+    const glowSpriteTex = createGlowSpriteTexture();
+
+    // Custom Tapered Curved Stem Geometry
+    function buildStemGeometry(curve, baseRadius, topRadius, tubularSegments = 72, radialSegments = 16) {
+      const frames = curve.computeFrenetFrames(tubularSegments, false);
+      const positions = [];
+      const normals = [];
+      const uvs = [];
+      const indices = [];
+
+      const P = new THREE.Vector3();
+      const N = new THREE.Vector3();
+      const B = new THREE.Vector3();
+      const vertex = new THREE.Vector3();
+      const normal = new THREE.Vector3();
+
+      for (let i = 0; i <= tubularSegments; i++) {
+        const u = i / tubularSegments;
+        curve.getPointAt(u, P);
+        N.copy(frames.normals[i]);
+        B.copy(frames.binormals[i]);
+
+        // Natural organic taper + slight swell near receptacle
+        const swell = Math.exp(-Math.pow((u - 0.98) / 0.04, 2)) * 0.035;
+        const radius = THREE.MathUtils.lerp(baseRadius, topRadius, Math.pow(u, 0.75)) + swell;
+
+        for (let j = 0; j <= radialSegments; j++) {
+          const v = j / radialSegments;
+          const theta = v * Math.PI * 2;
+          const sin = Math.sin(theta);
+          const cos = -Math.cos(theta);
+
+          // Subtle fluted botanical ribs around stem circumference
+          const rib = 1.0 + 0.045 * Math.cos(theta * 10.0);
+
+          normal.x = cos * N.x + sin * B.x;
+          normal.y = cos * N.y + sin * B.y;
+          normal.z = cos * N.z + sin * B.z;
+          normal.normalize();
+
+          vertex.x = P.x + radius * rib * normal.x;
+          vertex.y = P.y + radius * rib * normal.y;
+          vertex.z = P.z + radius * rib * normal.z;
+
+          positions.push(vertex.x, vertex.y, vertex.z);
+          normals.push(normal.x, normal.y, normal.z);
+          uvs.push(v, u);
+        }
+      }
+
+      for (let j = 1; j <= tubularSegments; j++) {
+        for (let i = 1; i <= radialSegments; i++) {
+          const a = (radialSegments + 1) * (j - 1) + (i - 1);
+          const b = (radialSegments + 1) * j + (i - 1);
+          const c = (radialSegments + 1) * j + i;
+          const d = (radialSegments + 1) * (j - 1) + i;
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      return geo;
+    }
+
+    // Realistic 3D Sculpted Sunflower Petal BufferGeometry (with thickness, V-crease, graceful arch)
+    function createRealisticPetalGeometry(length, width, archStrength, curlTip) {
+      const segU = 8;  // across width
+      const segV = 16; // along length
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      // Create top and bottom surfaces for genuine 3D thickness
+      for (let side = 0; side < 2; side++) {
+        const isTop = side === 0;
+        const thicknessSign = isTop ? 1 : -1;
+
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV; // 0 = base attached to head, 1 = pointed tip
+
+          // Sunflower ray floret silhouette: narrow neck, wide middle, acute tapered point
+          const neck = 0.38 + 0.62 * smoothstep(0.0, 0.25, v);
+          const taper = Math.pow(Math.max(0.001, 1.0 - Math.pow(v, 1.85)), 0.72);
+          const halfW = width * 0.5 * neck * taper;
+
+          // Graceful outward & backward/forward arch
+          const zArch = Math.sin(v * Math.PI * 0.85) * archStrength - Math.pow(v, 2.6) * curlTip;
+          const yLen = v * length;
+
+          for (let iu = 0; iu <= segU; iu++) {
+            const u = iu / segU; // 0..1 across width
+            const s = (u - 0.5) * 2.0; // -1..1
+
+            const x = s * halfW;
+            // Central longitudinal V-crease + cupped cross-section
+            const crease = Math.abs(s) * 0.042 * width * (1.0 - v * 0.5);
+            const cup = (1.0 - s * s) * 0.032 * width * Math.sin(v * Math.PI);
+            const thick = (0.012 * (1.0 - v * 0.75) * (1.0 - Math.abs(s) * 0.6)) * thicknessSign;
+
+            const z = zArch + crease - cup + thick;
+
+            positions.push(x, yLen, z);
+            uvs.push(u, v);
+          }
+        }
+      }
+
+      const stride = segU + 1;
+      const vertsPerSide = (segU + 1) * (segV + 1);
+
+      // Top face triangles
+      for (let iv = 0; iv < segV; iv++) {
+        for (let iu = 0; iu < segU; iu++) {
+          const a = iv * stride + iu;
+          const b = a + 1;
+          const c = (iv + 1) * stride + iu;
+          const d = c + 1;
+          indices.push(a, c, b);
+          indices.push(b, c, d);
+        }
+      }
+
+      // Bottom face triangles (reversed winding)
+      for (let iv = 0; iv < segV; iv++) {
+        for (let iu = 0; iu < segU; iu++) {
+          const a = vertsPerSide + iv * stride + iu;
+          const b = a + 1;
+          const c = vertsPerSide + (iv + 1) * stride + iu;
+          const d = c + 1;
+          indices.push(a, b, c);
+          indices.push(b, d, c);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Realistic 3D Sunflower Leaf BufferGeometry (cordate/ovate-lanceolate with serrated margin & 3D midrib fold)
+    function createRealisticLeafGeometry(length, width) {
+      const segU = 14;
+      const segV = 20;
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      for (let iv = 0; iv <= segV; iv++) {
+        const v = iv / segV; // 0 = petiole base, 1 = leaf apex
+
+        // Heart-shaped (cordate) base widening rapidly, then tapering to pointed tip
+        let profile;
+        if (v < 0.22) {
+          profile = 0.22 + 0.78 * Math.sin((v / 0.22) * (Math.PI * 0.5));
+        } else {
+          const tv = (v - 0.22) / 0.78;
+          profile = Math.pow(Math.max(0.0, 1.0 - Math.pow(tv, 1.45)), 0.85);
+        }
+
+        // Subtle organic serration teeth along leaf margin
+        const serration = v > 0.12 && v < 0.94
+          ? 1.0 + 0.045 * Math.sin(v * Math.PI * 22.0)
+          : 1.0;
+
+        const halfW = width * 0.5 * profile * serration;
+
+        // Graceful downward arch along leaf length
+        const yArch = Math.sin(v * Math.PI * 0.65) * 0.14 * length - Math.pow(v, 2.2) * 0.34 * length;
+        const zForward = v * length;
+
+        for (let iu = 0; iu <= segU; iu++) {
+          const u = iu / segU;
+          const s = (u - 0.5) * 2.0; // -1..1
+
+          const x = s * halfW;
+          // V-shaped midrib crease + gentle lateral blade undulation
+          const midribV = Math.abs(s) * 0.095 * width * (1.0 - v * 0.4);
+          const wave = Math.sin(v * 9.0 + Math.abs(s) * 2.0) * 0.016 * length * Math.abs(s);
+          const y = yArch + midribV + wave;
+
+          positions.push(x, y, zForward);
+          uvs.push(u, v);
+        }
+      }
+
+      const stride = segU + 1;
+      for (let iv = 0; iv < segV; iv++) {
+        for (let iu = 0; iu < segU; iu++) {
+          const a = iv * stride + iu;
+          const b = a + 1;
+          const c = (iv + 1) * stride + iu;
+          const d = c + 1;
+          indices.push(a, b, c);
+          indices.push(b, d, c);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(indices);
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // =========================================================================
+    // 6. COMPLETE PROCEDURAL SUNFLOWER BUILDER (EXACTLY TWO FLOWERS)
+    // =========================================================================
+    const petalMaterial = new THREE.MeshStandardMaterial({
+      map: petalTex.map,
+      emissiveMap: petalTex.emissiveMap,
+      emissive: new THREE.Color(0xff9d0a),
+      emissiveIntensity: 0.72,
+      roughness: 0.42,
+      metalness: 0.05,
+      side: THREE.DoubleSide
+    });
+
+    const leafMaterial = new THREE.MeshStandardMaterial({
+      map: leafTex.map,
+      emissiveMap: leafTex.emissiveMap,
+      emissive: new THREE.Color(0x28ff58),
+      emissiveIntensity: 0.52,
+      roughness: 0.48,
+      metalness: 0.04,
+      side: THREE.DoubleSide
+    });
+
+    const stemMaterial = new THREE.MeshStandardMaterial({
+      map: stemTex.map,
+      bumpMap: stemTex.bumpMap,
+      bumpScale: 0.015,
+      emissive: new THREE.Color(0x0c3b14),
+      emissiveIntensity: 0.35,
+      roughness: 0.62,
+      metalness: 0.05
+    });
+
+    // Global collection of ultra-thin glowing botanical filaments across both sunflowers
+    // Batched into a single custom-shader LineSegments draw call for ultra-crisp hair-thin rendering + mobile speed
+    const filamentVertices = [];
+    const filamentColors = [];
+    const filamentMeta = []; // [flowerIndex, uAlongFilament, phase, heightNorm, growOrder]
+
+    function addBotanicalFilament(flowerIdx, origin, tangentDir, normalDir, length, curveBend, colorBase, colorTip, heightNorm, growOrder) {
+      const segs = 6;
+      const p0 = origin.clone();
+      const sideAxis = new THREE.Vector3().crossVectors(tangentDir, normalDir).normalize();
+      if (sideAxis.lengthSq() < 0.01) sideAxis.set(1, 0, 0);
+
+      const bendAngle = (rand() - 0.5) * 1.4;
+      const bendDir = normalDir.clone()
+        .multiplyScalar(Math.cos(bendAngle))
+        .addScaledVector(sideAxis, Math.sin(bendAngle))
+        .normalize();
+
+      const p1 = p0.clone()
+        .addScaledVector(normalDir, length * 0.45)
+        .addScaledVector(tangentDir, length * 0.18);
+
+      const p2 = p0.clone()
+        .addScaledVector(normalDir, length * 0.85)
+        .addScaledVector(bendDir, curveBend * length)
+        .addScaledVector(tangentDir, length * 0.25);
+
+      const phase = rand() * Math.PI * 2;
+      const tmpColor = new THREE.Color();
+
+      for (let s = 0; s < segs; s++) {
+        const t0 = s / segs;
+        const t1 = (s + 1) / segs;
+
+        // Quadratic Bezier interpolation
+        const q0 = new THREE.Vector3()
+          .addScaledVector(p0, (1 - t0) * (1 - t0))
+          .addScaledVector(p1, 2 * (1 - t0) * t0)
+          .addScaledVector(p2, t0 * t0);
+
+        const q1 = new THREE.Vector3()
+          .addScaledVector(p0, (1 - t1) * (1 - t1))
+          .addScaledVector(p1, 2 * (1 - t1) * t1)
+          .addScaledVector(p2, t1 * t1);
+
+        filamentVertices.push(q0.x, q0.y, q0.z, q1.x, q1.y, q1.z);
+
+        tmpColor.copy(colorBase).lerp(colorTip, Math.pow(t0, 1.3));
+        filamentColors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+
+        tmpColor.copy(colorBase).lerp(colorTip, Math.pow(t1, 1.3));
+        filamentColors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+
+        filamentMeta.push(flowerIdx, t0, phase, heightNorm, growOrder);
+        filamentMeta.push(flowerIdx, t1, phase, heightNorm, growOrder);
+      }
+    }
+
+    function createSunflower(config) {
+      const {
+        index,
+        baseX,
+        baseZ,
+        height,
+        scale,
+        inwardTiltX,
+        inwardTiltY,
+        phaseOffset
+      } = config;
+
+      createAnchoredBase(baseX, baseZ, scale);
+
+      const flowerRoot = new THREE.Group();
+      scene.add(flowerRoot);
+
+      // 1. Stem Curve: bottom 45% strictly vertical & anchored; upper 55% arches gracefully inward
+      const stemPoints = [
+        new THREE.Vector3(baseX, 0.0, baseZ),
+        new THREE.Vector3(baseX, height * 0.22, baseZ),
+        new THREE.Vector3(baseX, height * 0.45, baseZ), // Pivot anchor boundary
+        new THREE.Vector3(baseX + inwardTiltX * 0.25, height * 0.68, baseZ + 0.06),
+        new THREE.Vector3(baseX + inwardTiltX * 0.65, height * 0.88, baseZ + 0.14),
+        new THREE.Vector3(baseX + inwardTiltX, height, baseZ + 0.22)
+      ];
+      const stemCurve = new THREE.CatmullRomCurve3(stemPoints);
+      const stemGeo = buildStemGeometry(stemCurve, 0.095 * scale, 0.062 * scale, 84, 16);
+
+      // Store original rest positions of stem vertices so lower 45% stays 100% locked
+      const stemPosAttr = stemGeo.attributes.position;
+      const stemRestPositions = new Float32Array(stemPosAttr.array.length);
+      stemRestPositions.set(stemPosAttr.array);
+
+      const stemMesh = new THREE.Mesh(stemGeo, stemMaterial);
+      stemMesh.castShadow = true;
+      stemMesh.receiveShadow = true;
+      flowerRoot.add(stemMesh);
+
+      // Harvest hundreds of ultra-thin glowing trichomes along the stem
+      const cStemBase = new THREE.Color(0x185c24);
+      const cStemTip = new THREE.Color(0x9eff7a);
+      const stemHairCount = 190;
+      for (let i = 0; i < stemHairCount; i++) {
+        const u = 0.06 + rand() * 0.92;
+        const pt = stemCurve.getPointAt(u);
+        const angle = rand() * Math.PI * 2;
+        const r = THREE.MathUtils.lerp(0.092 * scale, 0.062 * scale, Math.pow(u, 0.75));
+        const normal = new THREE.Vector3(Math.cos(angle), (rand() - 0.3) * 0.35, Math.sin(angle)).normalize();
+        const origin = pt.clone().addScaledVector(normal, r * 0.96);
+        const tangent = stemCurve.getTangentAt(u);
+
+        const len = (0.09 + rand() * 0.22) * scale;
+        const bend = (rand() - 0.5) * 0.65;
+        addBotanicalFilament(index, origin, tangent, normal, len, bend, cStemBase, cStemTip, u, u);
+      }
+
+      // 2. Multiple Detailed Green Leaves (7 alternating phyllotaxis leaves along stem)
+      const leavesData = [];
+      const leafSpecs = [
+        { u: 0.22, angle: 0.35, len: 1.05, wid: 0.72, pitch: 0.62 },
+        { u: 0.32, angle: 2.65, len: 1.18, wid: 0.80, pitch: 0.56 },
+        { u: 0.43, angle: 4.85, len: 1.24, wid: 0.84, pitch: 0.52 },
+        { u: 0.54, angle: 1.15, len: 1.15, wid: 0.78, pitch: 0.48 },
+        { u: 0.65, angle: 3.45, len: 1.02, wid: 0.68, pitch: 0.44 },
+        { u: 0.76, angle: 5.55, len: 0.86, wid: 0.56, pitch: 0.40 },
+        { u: 0.86, angle: 1.85, len: 0.66, wid: 0.42, pitch: 0.36 }
+      ];
+
+      const cLeafHairBase = new THREE.Color(0x289e3c);
+      const cLeafHairTip = new THREE.Color(0xd4ff70);
+
+      leafSpecs.forEach((spec, idx) => {
+        const attachPt = stemCurve.getPointAt(spec.u);
+        const leafPivot = new THREE.Group();
+        leafPivot.position.copy(attachPt);
+
+        // Petiole stalk connecting stem to leaf blade
+        const petioleLen = 0.24 * spec.len * scale;
+        const petioleCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0, 0.03 * scale, petioleLen * 0.55),
+          new THREE.Vector3(0, 0.01 * scale, petioleLen)
+        ]);
+        const petioleGeo = buildStemGeometry(petioleCurve, 0.028 * scale, 0.018 * scale, 10, 8);
+        const petioleMesh = new THREE.Mesh(petioleGeo, stemMaterial);
+        leafPivot.add(petioleMesh);
+
+        // Leaf Blade Mesh
+        const leafGeo = createRealisticLeafGeometry(spec.len * scale, spec.wid * scale);
+        const leafMesh = new THREE.Mesh(leafGeo, leafMaterial);
+        leafMesh.position.set(0, 0.01 * scale, petioleLen * 0.92);
+        leafMesh.castShadow = true;
+        leafMesh.receiveShadow = true;
+        leafPivot.add(leafMesh);
+
+        leafPivot.rotation.order = 'YXZ';
+        leafPivot.rotation.y = spec.angle;
+        leafPivot.rotation.x = spec.pitch;
+
+        flowerRoot.add(leafPivot);
+
+        // Transform leaf surface & margin points into world rest space for fine glowing plant hairs
+        leafPivot.updateMatrixWorld(true);
+        const lPos = leafGeo.attributes.position;
+        const lNorm = leafGeo.attributes.normal;
+        const hairsPerLeaf = 34;
+        for (let h = 0; h < hairsPerLeaf; h++) {
+          const vIdx = Math.floor(rand() * lPos.count);
+          const localPt = new THREE.Vector3().fromBufferAttribute(lPos, vIdx);
+          const localN = new THREE.Vector3().fromBufferAttribute(lNorm, vIdx).normalize();
+
+          const worldPt = localPt.clone().applyMatrix4(leafMesh.matrixWorld);
+          const worldN = localN.clone().transformDirection(leafMesh.matrixWorld).normalize();
+          const worldTan = new THREE.Vector3(0, 0, 1).transformDirection(leafMesh.matrixWorld).normalize();
+
+          const hLen = (0.07 + rand() * 0.16) * scale;
+          addBotanicalFilament(
+            index,
+            worldPt,
+            worldTan,
+            worldN,
+            hLen,
+            (rand() - 0.5) * 0.55,
+            cLeafHairBase,
+            cLeafHairTip,
+            spec.u,
+            spec.u + 0.08
+          );
+        }
+
+        leavesData.push({
+          pivot: leafPivot,
+          restPos: attachPt.clone(),
+          u: spec.u,
+          baseRotY: spec.angle,
+          baseRotX: spec.pitch,
+          phase: phaseOffset + idx * 0.95,
+          growStart: 3.4 + idx * 0.42
+        });
+      });
+
+      // 3. Flower Head Group (Receptacle, Bracts, Multi-Layer Petals, Fibonacci Seed Disc)
+      const headTopPt = stemCurve.getPointAt(1.0);
+      const headPivot = new THREE.Group();
+      headPivot.position.copy(headTopPt);
+
+      // Orient head forward toward viewer (+Z) and tilted gently inward toward the companion flower
+      headPivot.rotation.order = 'YXZ';
+      const baseHeadYaw = inwardTiltY;
+      const baseHeadPitch = 0.24; // Slightly nodding forward naturally
+      headPivot.rotation.y = baseHeadYaw;
+      headPivot.rotation.x = baseHeadPitch;
+      flowerRoot.add(headPivot);
+
+      // Green Cup-Shaped Receptacle & Involucral Bracts strictly behind petal plane (-Z)
+      const recepGeo = new THREE.SphereGeometry(0.62 * scale, 28, 16, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5);
+      recepGeo.rotateX(-Math.PI * 0.5);
+      recepGeo.scale(1.0, 1.0, 0.34);
+      const recepMesh = new THREE.Mesh(recepGeo, stemMaterial);
+      recepMesh.position.z = -0.025 * scale;
+      headPivot.add(recepMesh);
+
+      // Ring of 24 pointed green involucral bracts framing the back of the petals
+      const bractGeo = createRealisticLeafGeometry(0.42 * scale, 0.16 * scale);
+      for (let b = 0; b < 24; b++) {
+        const ang = (b / 24) * Math.PI * 2;
+        const bract = new THREE.Mesh(bractGeo, leafMaterial);
+        bract.position.set(Math.cos(ang) * 0.55 * scale, Math.sin(ang) * 0.55 * scale, -0.045 * scale);
+        bract.rotation.z = ang - Math.PI * 0.5;
+        bract.rotation.x = -1.24 + (b % 2) * 0.12;
+        headPivot.add(bract);
+      }
+
+      // 3 Concentric Layers of Individually Sculpted Golden-Orange Petals
+      const petalLayers = [
+        { count: 34, len: 1.02 * scale, wid: 0.24 * scale, radius: 0.52 * scale, arch: 0.16 * scale, curl: 0.12 * scale, tilt: 0.14, zOff: 0.015 * scale, delay: 0.0 },
+        { count: 32, len: 0.90 * scale, wid: 0.21 * scale, radius: 0.49 * scale, arch: 0.12 * scale, curl: 0.08 * scale, tilt: 0.26, zOff: 0.048 * scale, delay: 0.55 },
+        { count: 28, len: 0.72 * scale, wid: 0.17 * scale, radius: 0.46 * scale, arch: 0.08 * scale, curl: 0.04 * scale, tilt: 0.42, zOff: 0.078 * scale, delay: 1.1 }
+      ];
+
+      const petalsData = [];
+      const cPetalHairBase = new THREE.Color(0xff9900);
+      const cPetalHairTip = new THREE.Color(0xfff59e);
+
+      headPivot.updateMatrixWorld(true);
+
+      petalLayers.forEach((layer, lIdx) => {
+        const pGeo = createRealisticPetalGeometry(layer.len, layer.wid, layer.arch, layer.curl);
+
+        for (let p = 0; p < layer.count; p++) {
+          const angle = (p / layer.count) * Math.PI * 2 + lIdx * 0.11 + (rand() - 0.5) * 0.03;
+          const pHolder = new THREE.Group();
+          pHolder.position.set(
+            Math.cos(angle) * layer.radius,
+            Math.sin(angle) * layer.radius,
+            layer.zOff
+          );
+          pHolder.rotation.z = angle - Math.PI * 0.5;
+
+          const pMesh = new THREE.Mesh(pGeo, petalMaterial);
+          const openPitch = layer.tilt + (rand() - 0.5) * 0.07;
+          pMesh.rotation.x = openPitch;
+          pMesh.castShadow = true;
+          pHolder.add(pMesh);
+          headPivot.add(pHolder);
+
+          // Add ultra-thin golden glowing hairs along petal surfaces & edges
+          if (p % 2 === 0) {
+            pMesh.updateMatrixWorld(true);
+            const posAttr = pGeo.attributes.position;
+            const normAttr = pGeo.attributes.normal;
+            for (let fh = 0; fh < 3; fh++) {
+              const vi = Math.floor(rand() * (posAttr.count * 0.5));
+              const lp = new THREE.Vector3().fromBufferAttribute(posAttr, vi);
+              const ln = new THREE.Vector3().fromBufferAttribute(normAttr, vi).normalize();
+              const wp = lp.clone().applyMatrix4(pMesh.matrixWorld);
+              const wn = ln.clone().transformDirection(pMesh.matrixWorld).normalize();
+              const wt = new THREE.Vector3(0, 1, 0).transformDirection(pMesh.matrixWorld).normalize();
+
+              addBotanicalFilament(
+                index,
+                wp,
+                wt,
+                wn,
+                (0.08 + rand() * 0.14) * scale,
+                (rand() - 0.5) * 0.45,
+                cPetalHairBase,
+                cPetalHairTip,
+                1.0,
+                0.88 + lIdx * 0.04
+              );
+            }
+          }
+
+          petalsData.push({
+            mesh: pMesh,
+            openPitch,
+            closedPitch: -1.15, // Folded inward like a bud before bloom
+            phase: phaseOffset + p * 0.37 + lIdx * 1.1,
+            delay: layer.delay + (p % 5) * 0.08
+          });
+        }
+      });
+
+      // 4. Detailed Fibonacci Phyllotaxis Seed Centre (520 Instanced 3D Florets/Seeds)
+      const discBaseGeo = new THREE.SphereGeometry(0.54 * scale, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.5);
+      discBaseGeo.rotateX(Math.PI * 0.5);
+      discBaseGeo.scale(1.0, 1.0, 0.24);
+      const discBaseMat = new THREE.MeshStandardMaterial({
+        color: 0x1a0802,
+        emissive: 0x381202,
+        emissiveIntensity: 0.42,
+        roughness: 0.85
+      });
+      const discBase = new THREE.Mesh(discBaseGeo, discBaseMat);
+      discBase.position.z = 0.045 * scale;
+      headPivot.add(discBase);
+
+      const seedCount = 520;
+      const seedGeo = new THREE.ConeGeometry(0.022 * scale, 0.068 * scale, 6);
+      seedGeo.rotateX(Math.PI * 0.5);
+      const seedMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: new THREE.Color(0xff9d1c),
+        emissiveIntensity: 0.42,
+        roughness: 0.55,
+        metalness: 0.1
+      });
+
+      const seedInstanced = new THREE.InstancedMesh(seedGeo, seedMat, seedCount);
+      const goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0)); // ~137.508 deg
+      const maxSeedR = 0.51 * scale;
+      const dummy = new THREE.Object3D();
+      const seedColor = new THREE.Color();
+
+      for (let i = 0; i < seedCount; i++) {
+        const f = i / seedCount;
+        const r = Math.sqrt(f) * maxSeedR;
+        const theta = i * goldenAngle;
+
+        // Subtle convex dome contour cleanly in front of disc cushion (+Z)
+        const domeZ = (0.105 + Math.cos(f * Math.PI * 0.48) * 0.058) * scale;
+        dummy.position.set(Math.cos(theta) * r, Math.sin(theta) * r, domeZ);
+        dummy.rotation.set(
+          Math.sin(theta) * f * 0.42,
+          -Math.cos(theta) * f * 0.42,
+          theta
+        );
+        const sScale = 0.68 + f * 0.58;
+        dummy.scale.set(sScale, sScale, sScale);
+        dummy.updateMatrix();
+        seedInstanced.setMatrixAt(i, dummy.matrix);
+
+        // Uniform realistic sunflower seed disc: rich dark espresso-brown center
+        // blending smoothly into warm roasted bronze and golden-amber outer florets
+        if (f < 0.50) {
+          const t = f / 0.50;
+          seedColor.setRGB(0.14 + t * 0.22, 0.05 + t * 0.08, 0.01);
+        } else if (f < 0.85) {
+          const t = (f - 0.50) / 0.35;
+          seedColor.setRGB(0.36 + t * 0.52, 0.13 + t * 0.27, 0.01 + t * 0.03);
+        } else {
+          const t = (f - 0.85) / 0.15;
+          seedColor.setRGB(0.88 + t * 0.12, 0.40 + t * 0.24, 0.04 + t * 0.04);
+        }
+        seedInstanced.setColorAt(i, seedColor);
+      }
+      seedInstanced.instanceMatrix.needsUpdate = true;
+      if (seedInstanced.instanceColor) seedInstanced.instanceColor.needsUpdate = true;
+      headPivot.add(seedInstanced);
+
+      // Warm Golden Bioluminescent PointLight radiating from each flower center
+      const flowerLight = new THREE.PointLight(0xffaa22, 0.0, 6.5, 1.7);
+      flowerLight.position.set(0, 0, 0.55 * scale);
+      headPivot.add(flowerLight);
+
+      return {
+        index,
+        baseX,
+        baseZ,
+        height,
+        scale,
+        phaseOffset,
+        stemCurve,
+        stemGeo,
+        stemRestPositions,
+        stemMesh,
+        leavesData,
+        headPivot,
+        headTopPt,
+        baseHeadYaw,
+        baseHeadPitch,
+        petalsData,
+        seedInstanced,
+        flowerLight
+      };
+    }
+
+    // Create EXACTLY TWO Sunflowers:
+    // Left sunflower slightly taller (1.14x), tilted slightly right toward companion
+    // Right sunflower slightly shorter (0.96x), tilted slightly left toward companion
+    const sunflowerLeft = createSunflower({
+      index: 0,
+      baseX: -1.38,
+      baseZ: 0.14,
+      height: 5.45,
+      scale: 1.14,
+      inwardTiltX: 0.28,
+      inwardTiltY: 0.24,
+      phaseOffset: 0.0
+    });
+
+    const sunflowerRight = createSunflower({
+      index: 1,
+      baseX: 1.42,
+      baseZ: -0.12,
+      height: 4.52,
+      scale: 0.96,
+      inwardTiltX: -0.26,
+      inwardTiltY: -0.25,
+      phaseOffset: 2.35
+    });
+
+    const sunflowers = [sunflowerLeft, sunflowerRight];
+
+    // =========================================================================
+    // 7. ULTRA-THIN GLOWING BOTANICAL FILAMENTS (CUSTOM GPU SHADER)
+    // =========================================================================
+    const filamentGeo = new THREE.BufferGeometry();
+    filamentGeo.setAttribute('position', new THREE.Float32BufferAttribute(filamentVertices, 3));
+    filamentGeo.setAttribute('color', new THREE.Float32BufferAttribute(filamentColors, 3));
+
+    const metaCount = filamentMeta.length / 5;
+    const aFlowerIdx = new Float32Array(metaCount);
+    const aFilamentU = new Float32Array(metaCount);
+    const aPhase = new Float32Array(metaCount);
+    const aHeightNorm = new Float32Array(metaCount);
+    const aGrowOrder = new Float32Array(metaCount);
+
+    for (let i = 0; i < metaCount; i++) {
+      aFlowerIdx[i] = filamentMeta[i * 5 + 0];
+      aFilamentU[i] = filamentMeta[i * 5 + 1];
+      aPhase[i] = filamentMeta[i * 5 + 2];
+      aHeightNorm[i] = filamentMeta[i * 5 + 3];
+      aGrowOrder[i] = filamentMeta[i * 5 + 4];
+    }
+
+    filamentGeo.setAttribute('aFlowerIdx', new THREE.BufferAttribute(aFlowerIdx, 1));
+    filamentGeo.setAttribute('aFilamentU', new THREE.BufferAttribute(aFilamentU, 1));
+    filamentGeo.setAttribute('aPhase', new THREE.BufferAttribute(aPhase, 1));
+    filamentGeo.setAttribute('aHeightNorm', new THREE.BufferAttribute(aHeightNorm, 1));
+    filamentGeo.setAttribute('aGrowOrder', new THREE.BufferAttribute(aGrowOrder, 1));
+
+    const filamentMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uHairGrowth: { value: 0 },
+        uSwayLeft: { value: new THREE.Vector3() },
+        uSwayRight: { value: new THREE.Vector3() }
+      },
+      vertexShader: `
+        attribute float aFlowerIdx;
+        attribute float aFilamentU;
+        attribute float aPhase;
+        attribute float aHeightNorm;
+        attribute float aGrowOrder;
+
+        uniform float uTime;
+        uniform float uHairGrowth;
+        uniform vec3 uSwayLeft;
+        uniform vec3 uSwayRight;
+
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vPulse;
+
+        void main() {
+          vColor = color;
+
+          // Progressive growth reveal (stage 4: 5.2s -> 9.2s)
+          float reveal = smoothstep(aGrowOrder * 0.72, aGrowOrder * 0.72 + 0.28, uHairGrowth);
+          vAlpha = reveal;
+
+          vec3 pos = position;
+
+          // Match parent upper-plant wind displacement (lower 45% stays anchored)
+          float upperFactor = pow(max(0.0, (aHeightNorm - 0.45) / 0.55), 1.65);
+          vec3 parentSway = (aFlowerIdx < 0.5 ? uSwayLeft : uSwayRight) * upperFactor;
+          pos += parentSway;
+
+          // Delicate independent micro-flutter along the hair tip
+          float tipBend = pow(aFilamentU, 1.6) * reveal;
+          float breeze = sin(uTime * 2.4 + aPhase + aHeightNorm * 4.0) * 0.032
+                       + cos(uTime * 3.7 + aPhase * 1.7) * 0.014;
+          pos.x += breeze * tipBend;
+          pos.z += cos(uTime * 2.1 + aPhase) * 0.024 * tipBend;
+          pos.y += sin(uTime * 2.9 + aPhase) * 0.012 * tipBend;
+
+          // Occasional tiny luminous light pulse travelling from base to tip of the thread
+          float travel = fract(uTime * 0.42 + aPhase * 0.15915);
+          float distToSpark = abs(aFilamentU - travel);
+          vPulse = smoothstep(0.14, 0.0, distToSpark) * step(0.45, fract(aPhase * 3.17));
+
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vPulse;
+
+        void main() {
+          if (vAlpha < 0.02) discard;
+          vec3 finalCol = vColor * (1.15 + vPulse * 2.4) + vec3(0.45, 0.42, 0.18) * vPulse;
+          float alpha = vAlpha * (0.62 + vPulse * 0.38);
+          gl_FragColor = vec4(finalCol, alpha);
+        }
+      `,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+
+    const botanicalFilaments = new THREE.LineSegments(filamentGeo, filamentMaterial);
+    scene.add(botanicalFilaments);
+
+    // =========================================================================
+    // 8. AMBIENT FIREFLIES, LUMINOUS POLLEN & INTRO GENESIS PARTICLES
+    // =========================================================================
+    // A. Genesis / Assembly Particles (Appear first in darkness & coalesce into stems/blooms)
+    const genesisCount = 420;
+    const genPositions = new Float32Array(genesisCount * 3);
+    const genStarts = new Float32Array(genesisCount * 3);
+    const genTargets = new Float32Array(genesisCount * 3);
+    const genColors = new Float32Array(genesisCount * 3);
+    const genPhases = new Float32Array(genesisCount);
+
+    const gCol = new THREE.Color();
+    for (let i = 0; i < genesisCount; i++) {
+      const fIdx = i % 2;
+      const sf = sunflowers[fIdx];
+      const u = rand();
+      const targetPt = sf.stemCurve.getPointAt(u);
+
+      // Spread around head if near top
+      if (u > 0.85) {
+        const ang = rand() * Math.PI * 2;
+        const rad = rand() * 1.15 * sf.scale;
+        targetPt.x += Math.cos(ang) * rad;
+        targetPt.y += Math.sin(ang) * rad * 0.6;
+        targetPt.z += (rand() - 0.5) * 0.4;
+      }
+
+      genTargets[i * 3 + 0] = targetPt.x;
+      genTargets[i * 3 + 1] = targetPt.y;
+      genTargets[i * 3 + 2] = targetPt.z;
+
+      // Drifting initial positions in dark night air
+      genStarts[i * 3 + 0] = targetPt.x + (rand() - 0.5) * 5.5;
+      genStarts[i * 3 + 1] = Math.max(0.15, targetPt.y + (rand() - 0.5) * 4.5);
+      genStarts[i * 3 + 2] = targetPt.z + (rand() - 0.5) * 5.5;
+
+      genPositions[i * 3 + 0] = genStarts[i * 3 + 0];
+      genPositions[i * 3 + 1] = genStarts[i * 3 + 1];
+      genPositions[i * 3 + 2] = genStarts[i * 3 + 2];
+
+      if (u < 0.75) {
+        gCol.setHSL(0.28 + rand() * 0.08, 0.95, 0.65); // Bioluminescent green
+      } else {
+        gCol.setHSL(0.11 + rand() * 0.04, 1.0, 0.68); // Warm golden
+      }
+      genColors[i * 3 + 0] = gCol.r;
+      genColors[i * 3 + 1] = gCol.g;
+      genColors[i * 3 + 2] = gCol.b;
+      genPhases[i] = rand();
+    }
+
+    const genesisGeo = new THREE.BufferGeometry();
+    genesisGeo.setAttribute('position', new THREE.BufferAttribute(genPositions, 3));
+    genesisGeo.setAttribute('color', new THREE.BufferAttribute(genColors, 3));
+
+    const genesisMat = new THREE.PointsMaterial({
+      size: 0.13,
+      map: glowSpriteTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const genesisParticles = new THREE.Points(genesisGeo, genesisMat);
+    scene.add(genesisParticles);
+
+    // B. Continuous Floating Fireflies & Luminous Dust Particles
+    const fireflyCount = 160;
+    const ffPositions = new Float32Array(fireflyCount * 3);
+    const ffBasePos = new Float32Array(fireflyCount * 3);
+    const ffColors = new Float32Array(fireflyCount * 3);
+    const ffSeeds = new Float32Array(fireflyCount * 3);
+
+    const fCol = new THREE.Color();
+    for (let i = 0; i < fireflyCount; i++) {
+      const x = (rand() - 0.5) * 11.0;
+      const y = 0.25 + rand() * 6.8;
+      const z = (rand() - 0.5) * 9.0;
+
+      ffBasePos[i * 3 + 0] = ffPositions[i * 3 + 0] = x;
+      ffBasePos[i * 3 + 1] = ffPositions[i * 3 + 1] = y;
+      ffBasePos[i * 3 + 2] = ffPositions[i * 3 + 2] = z;
+
+      const paletteRoll = rand();
+      if (paletteRoll < 0.52) {
+        fCol.setRGB(1.0, 0.84, 0.28); // Golden firefly
+      } else if (paletteRoll < 0.82) {
+        fCol.setRGB(0.45, 1.0, 0.52); // Emerald botanical spark
+      } else {
+        fCol.setRGB(0.62, 0.48, 1.0); // Violet-blue mist mote
+      }
+      ffColors[i * 3 + 0] = fCol.r;
+      ffColors[i * 3 + 1] = fCol.g;
+      ffColors[i * 3 + 2] = fCol.b;
+
+      ffSeeds[i * 3 + 0] = rand() * Math.PI * 2;
+      ffSeeds[i * 3 + 1] = 0.35 + rand() * 0.65;
+      ffSeeds[i * 3 + 2] = 0.25 + rand() * 0.55;
+    }
+
+    const fireflyGeo = new THREE.BufferGeometry();
+    fireflyGeo.setAttribute('position', new THREE.BufferAttribute(ffPositions, 3));
+    fireflyGeo.setAttribute('color', new THREE.BufferAttribute(ffColors, 3));
+
+    const fireflyMat = new THREE.PointsMaterial({
+      size: 0.14,
+      map: glowSpriteTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const fireflies = new THREE.Points(fireflyGeo, fireflyMat);
+    scene.add(fireflies);
+
+    // =========================================================================
+    // 9. REAL-TIME ANIMATION & PROGRESSIVE BLOOM LOOP
+    // =========================================================================
+    const tmpVec = new THREE.Vector3();
+    const swayVecs = [new THREE.Vector3(), new THREE.Vector3()];
+    let clockStart = null;
+
+    function updateScene(elapsed) {
+      // Progressive timeline milestones (in seconds)
+      // 0.0 - 2.5s : Glowing genesis particles appear & gather
+      // 1.5 - 5.2s : Lower & upper stems grow upward
+      // 3.4 - 7.4s : Multiple green leaves unfurl along stems
+      // 5.2 - 9.2s : Ultra-thin glowing plant hairs sprout
+      // 6.8 - 11.2s: Sunflower heads, Fibonacci seeds & layered petals bloom open
+      // 9.5s+      : Full continuous gentle breeze, nodding heads & glowing atmosphere
+
+      const stemProgress = easeOutCubic(smoothstep(1.4, 5.2, elapsed));
+      const hairProgress = smoothstep(5.2, 9.2, elapsed);
+      const bloomGlobal = smoothstep(6.8, 10.8, elapsed);
+      const seedProgress = easeOutCubic(smoothstep(7.2, 10.6, elapsed));
+      const atmosphereFade = smoothstep(0.4, 3.0, elapsed);
+
+      // Update genesis particles (appear first in darkness, coalesce into plant, then fade as flowers bloom)
+      const genAttr = genesisGeo.attributes.position;
+      const coalesce = easeInOutSine(smoothstep(0.8, 4.6, elapsed));
+      const genFade = (1.0 - smoothstep(6.5, 9.5, elapsed)) * smoothstep(0.0, 1.2, elapsed);
+      genesisMat.opacity = genFade * 0.92;
+
+      if (genFade > 0.005) {
+        for (let i = 0; i < genesisCount; i++) {
+          const ph = genPhases[i];
+          const localT = smoothstep(ph * 0.35, 1.0, coalesce);
+          const swirl = (1.0 - localT) * 0.45;
+          const ang = elapsed * 1.4 + ph * 12.0;
+
+          const x = THREE.MathUtils.lerp(genStarts[i * 3 + 0], genTargets[i * 3 + 0], localT) + Math.cos(ang) * swirl;
+          const y = THREE.MathUtils.lerp(genStarts[i * 3 + 1], genTargets[i * 3 + 1], localT) + Math.sin(ang * 0.8) * swirl * 0.5;
+          const z = THREE.MathUtils.lerp(genStarts[i * 3 + 2], genTargets[i * 3 + 2], localT) + Math.sin(ang) * swirl;
+          genAttr.setXYZ(i, x, y, z);
+        }
+        genAttr.needsUpdate = true;
+      }
+
+      // Update floating fireflies & luminous ambient dust
+      fireflyMat.opacity = atmosphereFade * 0.85;
+      const ffAttr = fireflyGeo.attributes.position;
+      for (let i = 0; i < fireflyCount; i++) {
+        const ph = ffSeeds[i * 3 + 0];
+        const spd = ffSeeds[i * 3 + 1];
+        const amp = ffSeeds[i * 3 + 2];
+
+        const bx = ffBasePos[i * 3 + 0];
+        const by = ffBasePos[i * 3 + 1];
+        const bz = ffBasePos[i * 3 + 2];
+
+        const nx = bx + Math.sin(elapsed * spd + ph) * amp * 1.6;
+        const ny = by + Math.cos(elapsed * spd * 0.8 + ph * 1.3) * amp;
+        const nz = bz + Math.sin(elapsed * spd * 0.65 + ph * 0.7) * amp * 1.6;
+        ffAttr.setXYZ(i, nx, ny, nz);
+      }
+      ffAttr.needsUpdate = true;
+
+      // Update each of the two sunflowers
+      sunflowers.forEach((sf, idx) => {
+        const ph = sf.phaseOffset;
+
+        // Gentle organic wind sway ONLY on upper stem & head (lower 45% remains 100% stationary)
+        const windRamp = smoothstep(4.5, 9.5, elapsed);
+        const swayX = (Math.sin(elapsed * 0.82 + ph) * 0.14 + Math.sin(elapsed * 1.47 + ph * 1.7) * 0.045) * windRamp;
+        const swayZ = (Math.cos(elapsed * 0.68 + ph * 0.9) * 0.09 + Math.sin(elapsed * 1.25 + ph) * 0.03) * windRamp;
+        swayVecs[idx].set(swayX, 0, swayZ);
+
+        // Deform stem vertices:
+        // 1) Progressive upward growth (stemProgress)
+        // 2) Upper-stem breeze bending strictly above normalized height u > 0.45
+        const posAttr = sf.stemGeo.attributes.position;
+        const rest = sf.stemRestPositions;
+        const hTotal = sf.height;
+
+        for (let v = 0; v < posAttr.count; v++) {
+          const rx = rest[v * 3 + 0];
+          const ry = rest[v * 3 + 1];
+          const rz = rest[v * 3 + 2];
+
+          const uNorm = Math.max(0, Math.min(1, ry / hTotal));
+          // Vertical growth scaling from bottom up
+          const grownY = ry * stemProgress;
+          const grownX = THREE.MathUtils.lerp(sf.baseX, rx, stemProgress);
+          const grownZ = THREE.MathUtils.lerp(sf.baseZ, rz, stemProgress);
+
+          // Strict lower-stem lock: zero movement for uNorm <= 0.45
+          const upperT = Math.max(0, (uNorm - 0.45) / 0.55);
+          const bendWeight = Math.pow(upperT, 1.65);
+
+          posAttr.setXYZ(
+            v,
+            grownX + swayX * bendWeight,
+            grownY - (Math.abs(swayX) + Math.abs(swayZ)) * 0.12 * bendWeight,
+            grownZ + swayZ * bendWeight
+          );
+        }
+        posAttr.needsUpdate = true;
+        sf.stemMesh.visible = stemProgress > 0.01;
+
+        // Update multiple green leaves along the stem
+        sf.leavesData.forEach((leaf) => {
+          const leafGrow = easeOutCubic(smoothstep(leaf.growStart, leaf.growStart + 1.8, elapsed));
+          leaf.pivot.visible = leafGrow > 0.01;
+          leaf.pivot.scale.setScalar(Math.max(0.001, leafGrow));
+
+          // Follow stem attachment point
+          const upperT = Math.max(0, (leaf.u - 0.45) / 0.55);
+          const bendWeight = Math.pow(upperT, 1.65);
+
+          leaf.pivot.position.set(
+            THREE.MathUtils.lerp(sf.baseX, leaf.restPos.x, stemProgress) + swayX * bendWeight,
+            leaf.restPos.y * stemProgress,
+            THREE.MathUtils.lerp(sf.baseZ, leaf.restPos.z, stemProgress) + swayZ * bendWeight
+          );
+
+          // Gentle independent leaf flutter in the breeze
+          const flutter = Math.sin(elapsed * 1.65 + leaf.phase) * 0.055 * windRamp;
+          const rollFlutter = Math.cos(elapsed * 1.35 + leaf.phase * 1.2) * 0.045 * windRamp;
+          leaf.pivot.rotation.x = leaf.baseRotX + flutter + (1.0 - leafGrow) * 0.65;
+          leaf.pivot.rotation.z = rollFlutter;
+        });
+
+        // Update Flower Head position, gentle breeze sway & occasional natural nod
+        const headGrow = easeOutCubic(smoothstep(6.2, 8.2, elapsed));
+        sf.headPivot.visible = headGrow > 0.01;
+        sf.headPivot.scale.setScalar(Math.max(0.001, headGrow));
+
+        sf.headPivot.position.set(
+          THREE.MathUtils.lerp(sf.baseX, sf.headTopPt.x, stemProgress) + swayX,
+          sf.headTopPt.y * stemProgress - (Math.abs(swayX) + Math.abs(swayZ)) * 0.12,
+          THREE.MathUtils.lerp(sf.baseZ, sf.headTopPt.z, stemProgress) + swayZ
+        );
+
+        // Occasional natural head nod + gentle breeze tilt
+        const nodCycle = Math.pow(Math.max(0, Math.sin(elapsed * 0.46 + ph * 1.4)), 6.0) * 0.13 * windRamp;
+        const headMicroPitch = Math.sin(elapsed * 1.15 + ph) * 0.045 * windRamp;
+        const headMicroYaw = Math.cos(elapsed * 0.78 + ph * 0.8) * 0.055 * windRamp;
+        const headMicroRoll = -swayX * 0.35;
+
+        sf.headPivot.rotation.x = sf.baseHeadPitch + nodCycle + headMicroPitch;
+        sf.headPivot.rotation.y = sf.baseHeadYaw + headMicroYaw;
+        sf.headPivot.rotation.z = headMicroRoll;
+
+        // Unfold layered petals sequentially from outer ring to inner ring
+        sf.petalsData.forEach((petal) => {
+          const pOpen = easeOutCubic(smoothstep(6.8 + petal.delay, 9.6 + petal.delay, elapsed));
+          const wave = Math.sin(elapsed * 1.9 + petal.phase) * 0.038 * windRamp * pOpen;
+          petal.mesh.rotation.x = THREE.MathUtils.lerp(petal.closedPitch, petal.openPitch, pOpen) + wave;
+          const pScale = 0.25 + 0.75 * pOpen;
+          petal.mesh.scale.set(pScale, pOpen, pScale);
+        });
+
+        // Fibonacci seed disc emergence & warm golden bioluminescence
+        sf.seedInstanced.scale.setScalar(Math.max(0.01, seedProgress));
+        const pulseGlow = 1.0 + Math.sin(elapsed * 1.5 + ph) * 0.12;
+        sf.flowerLight.intensity = bloomGlobal * 2.6 * sf.scale * pulseGlow;
+      });
+
+      // Update GPU shader uniforms for ultra-thin glowing botanical filaments
+      filamentMaterial.uniforms.uTime.value = elapsed;
+      filamentMaterial.uniforms.uHairGrowth.value = hairProgress;
+      filamentMaterial.uniforms.uSwayLeft.value.copy(swayVecs[0]);
+      filamentMaterial.uniforms.uSwayRight.value.copy(swayVecs[1]);
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      if (clockStart === null) clockStart = now;
+      const elapsed = (now - clockStart) * 0.001;
+
+      updateScene(elapsed);
+      controls.update();
+      composer.render();
+    }
+
+    // Responsive Resize Listener
+    window.addEventListener('resize', () => {
+      updateCameraFraming(false);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.resolution.set(window.innerWidth, window.innerHeight);
+    });
+
+    // Start animation loop on window load
+    window.onload = function () {
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
